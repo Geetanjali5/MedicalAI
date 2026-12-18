@@ -1,5 +1,8 @@
-from fastapi import FastAPI
+import os
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from database import engine, Base
 from config import settings
 from seed_data import seed_database
@@ -41,8 +44,9 @@ app.include_router(ocr_router, prefix=settings.API_PREFIX)
 app.include_router(rag_router, prefix=settings.API_PREFIX)
 app.include_router(emergency_router, prefix=settings.API_PREFIX)
 
-@app.get("/")
-def root():
+
+@app.get("/api/health")
+def health_check():
     return {
         "project": "MedicalAI Multimodal Backend API",
         "status": "online",
@@ -57,6 +61,33 @@ def root():
         ]
     }
 
+
+FRONTEND_DIST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "dist"))
+FRONTEND_ASSETS = os.path.join(FRONTEND_DIST, "assets")
+
+if os.path.isdir(FRONTEND_DIST):
+    if os.path.isdir(FRONTEND_ASSETS):
+        app.mount("/assets", StaticFiles(directory=FRONTEND_ASSETS), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="API endpoint not found")
+
+        candidate = os.path.abspath(os.path.join(FRONTEND_DIST, full_path))
+        if full_path and candidate.startswith(FRONTEND_DIST) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+
+        index_file = os.path.join(FRONTEND_DIST, "index.html")
+        if os.path.isfile(index_file):
+            return FileResponse(index_file)
+        raise HTTPException(status_code=404, detail="Frontend build not found")
+else:
+    @app.get("/")
+    def root():
+        return health_check()
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=True)

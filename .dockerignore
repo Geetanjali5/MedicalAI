@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.git/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/*.pyc
+backend/medicalai.db
+*.docx
+*.pdf
+*.log
